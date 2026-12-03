@@ -1,0 +1,42 @@
+name: Publish public site snapshot
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  snapshot:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Download and verify public assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          base='https://itx9z.github.io/midad-ic107'
+          for asset in index.html app.js course.js question-bank.js style.css mark.svg; do
+            mkdir -p "site/$(dirname "$asset")"
+            status="$(curl -fsS --retry 2 --retry-max-time 25 --max-time 12 --proto '=https' -o "site/$asset" -w '%{http_code}' "$base/$asset")"
+            [[ "$status" == 200 && -s "site/$asset" ]]
+          done
+          grep -Fq 'midad.ic107.v1' site/app.js && grep -Fq './question-bank.js' site/index.html
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+  deploy:
+    needs: snapshot
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
